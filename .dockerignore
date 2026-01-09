@@ -25,13 +25,21 @@ ENV/
 htmlcov/
 
 # Environment files (secrets should be set via Cloud Run)
-.env
 .env.local
+.env.*.local
+.env.development
+.env.test
+.env.example
+.env
+
+# Deployment scripts
+build-and-push.sh
+deploy-cloudrun.sh
 
 # Documentation
 *.md
-README.md
-INTEGRATION_PLAN.md
+docs/
+plans/
 
 # Tests
 tests/
