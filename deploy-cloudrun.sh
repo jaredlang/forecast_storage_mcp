@@ -18,6 +18,7 @@ TIMEOUT="${TIMEOUT:-300}"
 
 CLOUD_SQL_INSTANCE="weather-forecasts"
 CLOUD_SQL_PASSWORD_SECRET="forecast_db_password:latest"
+GCS_BUCKET_NAME="${GCS_BUCKET_NAME:-weather-forecast-pictures}"
 
 # Construct full image path
 IMAGE_PATH="gcr.io/${PROJECT_ID}/${SERVICE_NAME}:${TAG}"
@@ -55,6 +56,7 @@ gcloud run deploy "${SERVICE_NAME}" \
     --set-env-vars "CLOUD_SQL_INSTANCE=${CLOUD_SQL_INSTANCE}" \
     --set-env-vars "CLOUD_SQL_DB=weather" \
     --set-env-vars "CLOUD_SQL_USER=postgres" \
+    --set-env-vars "GCS_BUCKET_NAME=${GCS_BUCKET_NAME}" \
     --set-secrets "CLOUD_SQL_PASSWORD=${CLOUD_SQL_PASSWORD_SECRET}" \
     --add-cloudsql-instances "${PROJECT_ID}:${REGION}:${CLOUD_SQL_INSTANCE}" \
     --set-env-vars "MCP_TRANSPORT=http"

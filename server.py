@@ -42,9 +42,10 @@ async def list_tools() -> list[Tool]:
         Tool(
             name="upload_forecast",
             description=(
-                "Upload a complete forecast (text + audio) to Cloud SQL. "
-                "Stores text as binary with unicode support and audio as binary WAV data. "
-                "Automatically detects optimal text encoding and sets TTL for cache expiration."
+                "Upload a complete forecast (text + audio + picture) to Cloud SQL and GCS. "
+                "Stores text as binary with unicode support, audio as binary WAV data, "
+                "and picture in Google Cloud Storage. Automatically detects optimal text encoding "
+                "and sets TTL for cache expiration."
             ),
             inputSchema={
                 "type": "object",
@@ -60,6 +61,15 @@ async def list_tools() -> list[Tool]:
                     "audio_data": {
                         "type": "string",
                         "description": "Base64-encoded audio WAV data"
+                    },
+                    "picture_data": {
+                        "type": "string",
+                        "description": "Base64-encoded picture data (optional)"
+                    },
+                    "picture_format": {
+                        "type": "string",
+                        "description": "Picture file extension (default: 'png')",
+                        "default": "png"
                     },
                     "forecast_at": {
                         "type": "string",
@@ -191,7 +201,9 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                 ttl_minutes=arguments.get("ttl_minutes", 30),
                 encoding=arguments.get("encoding"),
                 language=arguments.get("language"),
-                locale=arguments.get("locale")
+                locale=arguments.get("locale"),
+                picture_data=arguments.get("picture_data"),
+                picture_format=arguments.get("picture_format", "png")
             )
 
         elif name == "get_cached_forecast":
