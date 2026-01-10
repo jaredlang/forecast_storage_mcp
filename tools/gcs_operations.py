@@ -63,10 +63,10 @@ def upload_picture_to_gcs(
         # Upload to GCS
         blob.upload_from_string(picture_bytes, content_type=content_type)
 
-        # Return GCS URL
-        gcs_url = f"gs://{GCS_BUCKET_NAME}/{blob_name}"
-        logging.info(f"Picture uploaded successfully: {gcs_url}")
-        return gcs_url
+        # Return public HTTPS URL (for browser/website access)
+        https_url = f"https://storage.googleapis.com/{GCS_BUCKET_NAME}/{blob_name}"
+        logging.info(f"Picture uploaded successfully: {https_url}")
+        return https_url
 
     except Exception as e:
         logging.error(f"Failed to upload picture to GCS: {e}")
