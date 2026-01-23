@@ -31,7 +31,43 @@ gcloud services enable \
   secretmanager.googleapis.com
 ```
 
-### 3. Create Database Secret
+### 3. Configure GCS Bucket for Picture Storage
+
+Set up public access for the forecast pictures bucket:
+
+1. Create cors.json
+
+```json
+[
+  {
+    "origin": ["*"],
+    "method": ["GET", "HEAD"],
+    "responseHeader": ["Content-Type", "Content-Length"],
+    "maxAgeSeconds": 3600
+  }
+]
+```
+
+2. Set up Cloud Storage
+
+```bash
+export GCS_BUCKET_NAME="weather-forecast-pictures"
+
+# Remove public access prevention
+gcloud storage buckets update gs://$GCS_BUCKET_NAME \
+  --no-public-access-prevention
+
+# Grant public read access
+gcloud storage buckets add-iam-policy-binding gs://$GCS_BUCKET_NAME \
+  --member=allUsers \
+  --role=roles/storage.objectViewer
+
+# Apply CORS configuration (allows browser access from websites)
+gcloud storage buckets update gs://$GCS_BUCKET_NAME \
+  --cors-file=cors.json
+```
+
+### 4. Create Database Secret
 
 Store your database password in Secret Manager:
 
@@ -65,7 +101,7 @@ gcloud run deploy $SERVICE_NAME \
   --region $REGION \
   --allow-unauthenticated \
   --add-cloudsql-instances $INSTANCE_CONNECTION_NAME \
-  --set-env-vars "MCP_TRANSPORT=http,DB_NAME=forecasts,DB_USER=postgres,INSTANCE_CONNECTION_NAME=$INSTANCE_CONNECTION_NAME" \
+  --set-env-vars "MCP_TRANSPORT=http,DB_NAME=forecasts,DB_USER=postgres,INSTANCE_CONNECTION_NAME=$INSTANCE_CONNECTION_NAME,GCS_BUCKET_NAME=$GCS_BUCKET_NAME" \
   --set-secrets "DB_PASSWORD=forecast-db-password:latest" \
   --memory 512Mi \
   --cpu 1 \
@@ -93,7 +129,7 @@ gcloud run deploy $SERVICE_NAME \
   --region $REGION \
   --allow-unauthenticated \
   --add-cloudsql-instances $INSTANCE_CONNECTION_NAME \
-  --set-env-vars "MCP_TRANSPORT=http,DB_NAME=forecasts,DB_USER=postgres,INSTANCE_CONNECTION_NAME=$INSTANCE_CONNECTION_NAME" \
+  --set-env-vars "MCP_TRANSPORT=http,DB_NAME=forecasts,DB_USER=postgres,INSTANCE_CONNECTION_NAME=$INSTANCE_CONNECTION_NAME,GCS_BUCKET_NAME=$GCS_BUCKET_NAME" \
   --set-secrets "DB_PASSWORD=forecast-db-password:latest" \
   --memory 512Mi \
   --cpu 1 \
@@ -168,6 +204,20 @@ curl -X POST "${SERVICE_URL}/messages" \
       }
     }
   }'
+```
+
+## Migrate Existing Picture URLs
+
+If you have existing forecasts with `gs://` picture URLs, run this SQL to convert them to public HTTPS URLs:
+
+```sql
+UPDATE forecasts
+SET picture_url = REPLACE(
+    picture_url,
+    'gs://weather-forecast-pictures/',
+    'https://storage.googleapis.com/weather-forecast-pictures/'
+)
+WHERE picture_url LIKE 'gs://weather-forecast-pictures/%';
 ```
 
 ## Update Existing Deployment

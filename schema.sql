@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS forecasts (
     -- Binary storage for text and audio
     forecast_text BYTEA NOT NULL,  -- Compressed unicode text
     audio_file BYTEA,                     -- Binary audio data
-    
+    picture_url TEXT,                     -- GCS URL for forecast picture
+
     -- File metadata
     text_size_bytes INTEGER NOT NULL,          -- Text size in bytes
     audio_size_bytes INTEGER,                  -- Audio file size
@@ -37,6 +38,7 @@ CREATE INDEX IF NOT EXISTS idx_expires_cleanup ON forecasts(expires_at);
 CREATE INDEX IF NOT EXISTS idx_forecast_at ON forecasts(forecast_at DESC);
 CREATE INDEX IF NOT EXISTS idx_language ON forecasts(text_language);  -- Query by language
 CREATE INDEX IF NOT EXISTS idx_locale ON forecasts(text_locale);      -- Query by locale
+CREATE INDEX IF NOT EXISTS idx_picture_url ON forecasts(picture_url) WHERE picture_url IS NOT NULL;
 
 -- Enable auto-vacuum for efficient storage management
 ALTER TABLE forecasts SET (autovacuum_enabled = true);

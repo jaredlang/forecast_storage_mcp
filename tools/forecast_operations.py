@@ -5,10 +5,17 @@ Provides CRUD operations for weather forecasts with binary storage.
 """
 
 import base64
+import logging
+import os
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List
 from .connection import get_connection
 from .encoding import encode_text, decode_text, detect_optimal_encoding
+from .gcs_operations import upload_picture_to_gcs
+
+
+# Get default TTL from environment variable
+DEFAULT_TTL_MINUTES = int(os.getenv("FORECAST_TTL_MINUTES", "120"))
 
 
 def upload_forecast(
@@ -16,27 +23,35 @@ def upload_forecast(
     forecast_text: str,
     audio_data: str,
     forecast_at: str,
-    ttl_minutes: int = 30,
+    ttl_minutes: Optional[int] = None,
     encoding: Optional[str] = None,
     language: Optional[str] = None,
-    locale: Optional[str] = None
+    locale: Optional[str] = None,
+    picture_data: Optional[str] = None,
+    picture_format: str = "png"
 ) -> Dict[str, Any]:
     """
-    Upload a complete forecast (text + audio) to Cloud SQL.
+    Upload a complete forecast (text + audio + picture) to Cloud SQL and GCS.
 
     Args:
         city: City name (e.g., 'chicago')
         forecast_text: Generated forecast text content
         audio_data: Base64-encoded audio WAV data
         forecast_at: when was the forecast made. ISO 8601 timestamp (e.g., '2025-12-26T15:00:00Z')
-        ttl_minutes: Time-to-live in minutes (default: 30)
+        ttl_minutes: Time-to-live in minutes (default: from FORECAST_TTL_MINUTES env var or 30)
         encoding: Text encoding (auto-detect if None)
         language: ISO 639-1 language code (e.g., 'en', 'es', 'ja')
         locale: Full locale (e.g., 'en-US', 'es-MX', 'ja-JP')
+        picture_data: Base64-encoded picture data (optional)
+        picture_format: Picture file extension (default: 'png')
 
     Returns:
         Dictionary with upload status and metadata
     """
+    # Use environment variable default if not specified
+    if ttl_minutes is None:
+        ttl_minutes = DEFAULT_TTL_MINUTES
+
     # Auto-detect optimal encoding if not specified
     if encoding is None:
         encoding = detect_optimal_encoding(forecast_text)
@@ -69,14 +84,22 @@ def upload_forecast(
         }
     
     expires_at = forecast_time + timedelta(minutes=ttl_minutes)
-    
+
+    # Upload picture to GCS if provided
+    picture_url = None
+    if picture_data:
+        picture_url = upload_picture_to_gcs(city, picture_data, forecast_at, picture_format)
+        if picture_url is None:
+            logging.warning(f"Picture upload failed for {city}, continuing without picture")
+
     # Prepare metadata
     metadata = {
         'ttl_minutes': ttl_minutes,
         'character_count': len(forecast_text),
-        'encoding_used': encoding_used
+        'encoding_used': encoding_used,
+        'has_picture': picture_url is not None
     }
-    
+
     # Insert into database
     conn = get_connection()
     cursor = conn.cursor()
@@ -85,13 +108,13 @@ def upload_forecast(
         cursor.execute("""
             INSERT INTO forecasts (
                 city, forecast_at, expires_at,
-                forecast_text, audio_file,
+                forecast_text, audio_file, picture_url,
                 text_size_bytes, audio_size_bytes,
                 text_encoding, text_language, text_locale,
                 audio_format, audio_language,
                 metadata
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id, created_at
         """, (
             city.lower(),
@@ -99,6 +122,7 @@ def upload_forecast(
             expires_at,
             text_bytes,
             audio_bytes,
+            picture_url,
             text_size,
             len(audio_bytes),
             encoding_used,
@@ -113,6 +137,12 @@ def upload_forecast(
         conn.commit()
 
         # RETURNING id, created_at -> result[0]=id, result[1]=created_at
+        sizes_dict = {
+            "text": text_size,
+            "audio": len(audio_bytes),
+            "total": text_size + len(audio_bytes)
+        }
+
         return {
             "status": "success",
             "forecast_id": str(result[0]),
@@ -120,11 +150,8 @@ def upload_forecast(
             "encoding": encoding_used,
             "language": language,
             "locale": locale,
-            "sizes": {
-                "text": text_size,
-                "audio": len(audio_bytes),
-                "total": text_size + len(audio_bytes)
-            }
+            "picture_url": picture_url,
+            "sizes": sizes_dict
         }
         
     except Exception as e:
@@ -162,7 +189,7 @@ def get_cached_forecast(
                 id, forecast_text, audio_file, forecast_at,
                 expires_at, text_size_bytes, audio_size_bytes,
                 text_encoding, text_language, text_locale,
-                created_at, metadata
+                created_at, metadata, picture_url
             FROM forecasts
             WHERE city = %s
               AND expires_at > NOW()
@@ -181,10 +208,10 @@ def get_cached_forecast(
         if result:
             # Query columns: id, forecast_text, audio_file, forecast_at, expires_at,
             #               text_size_bytes, audio_size_bytes, text_encoding, text_language,
-            #               text_locale, created_at, metadata
+            #               text_locale, created_at, metadata, picture_url
             # Indices:      0,  1,             2,          3,           4,
             #               5,               6,                7,             8,
-            #               9,          10,         11
+            #               9,          10,         11,       12
 
             # Decode text
             try:
@@ -211,6 +238,7 @@ def get_cached_forecast(
                 "encoding": result[7],  # text_encoding
                 "language": result[8],  # text_language
                 "locale": result[9],  # text_locale
+                "picture_url": result[12],  # picture_url
                 "sizes": {
                     "text": result[5],  # text_size_bytes
                     "audio": result[6]  # audio_size_bytes

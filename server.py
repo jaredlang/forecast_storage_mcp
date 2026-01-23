@@ -42,9 +42,10 @@ async def list_tools() -> list[Tool]:
         Tool(
             name="upload_forecast",
             description=(
-                "Upload a complete forecast (text + audio) to Cloud SQL. "
-                "Stores text as binary with unicode support and audio as binary WAV data. "
-                "Automatically detects optimal text encoding and sets TTL for cache expiration."
+                "Upload a complete forecast (text + audio + picture) to Cloud SQL and GCS. "
+                "Stores text as binary with unicode support, audio as binary WAV data, "
+                "and picture in Google Cloud Storage. Automatically detects optimal text encoding "
+                "and sets TTL for cache expiration."
             ),
             inputSchema={
                 "type": "object",
@@ -61,14 +62,22 @@ async def list_tools() -> list[Tool]:
                         "type": "string",
                         "description": "Base64-encoded audio WAV data"
                     },
+                    "picture_data": {
+                        "type": "string",
+                        "description": "Base64-encoded picture data (optional)"
+                    },
+                    "picture_format": {
+                        "type": "string",
+                        "description": "Picture file extension (default: 'png')",
+                        "default": "png"
+                    },
                     "forecast_at": {
                         "type": "string",
                         "description": "ISO 8601 timestamp (e.g., '2025-12-26T15:00:00Z')"
                     },
                     "ttl_minutes": {
                         "type": "integer",
-                        "description": "Time-to-live in minutes (default: 30)",
-                        "default": 30
+                        "description": f"Time-to-live in minutes (default: from FORECAST_TTL_MINUTES env var or 120)"
                     },
                     "encoding": {
                         "type": "string",
@@ -188,10 +197,12 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                 forecast_text=arguments["forecast_text"],
                 audio_data=arguments["audio_data"],
                 forecast_at=arguments["forecast_at"],
-                ttl_minutes=arguments.get("ttl_minutes", 30),
+                ttl_minutes=arguments.get("ttl_minutes"),
                 encoding=arguments.get("encoding"),
                 language=arguments.get("language"),
-                locale=arguments.get("locale")
+                locale=arguments.get("locale"),
+                picture_data=arguments.get("picture_data"),
+                picture_format=arguments.get("picture_format", "png")
             )
 
         elif name == "get_cached_forecast":
