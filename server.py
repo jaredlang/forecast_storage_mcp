@@ -77,8 +77,7 @@ async def list_tools() -> list[Tool]:
                     },
                     "ttl_minutes": {
                         "type": "integer",
-                        "description": "Time-to-live in minutes (default: 30)",
-                        "default": 30
+                        "description": f"Time-to-live in minutes (default: from FORECAST_TTL_MINUTES env var or 120)"
                     },
                     "encoding": {
                         "type": "string",
@@ -198,7 +197,7 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                 forecast_text=arguments["forecast_text"],
                 audio_data=arguments["audio_data"],
                 forecast_at=arguments["forecast_at"],
-                ttl_minutes=arguments.get("ttl_minutes", 30),
+                ttl_minutes=arguments.get("ttl_minutes"),
                 encoding=arguments.get("encoding"),
                 language=arguments.get("language"),
                 locale=arguments.get("locale"),

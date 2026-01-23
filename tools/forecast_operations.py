@@ -6,6 +6,7 @@ Provides CRUD operations for weather forecasts with binary storage.
 
 import base64
 import logging
+import os
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List
 from .connection import get_connection
@@ -13,12 +14,16 @@ from .encoding import encode_text, decode_text, detect_optimal_encoding
 from .gcs_operations import upload_picture_to_gcs
 
 
+# Get default TTL from environment variable
+DEFAULT_TTL_MINUTES = int(os.getenv("FORECAST_TTL_MINUTES", "120"))
+
+
 def upload_forecast(
     city: str,
     forecast_text: str,
     audio_data: str,
     forecast_at: str,
-    ttl_minutes: int = 30,
+    ttl_minutes: Optional[int] = None,
     encoding: Optional[str] = None,
     language: Optional[str] = None,
     locale: Optional[str] = None,
@@ -33,7 +38,7 @@ def upload_forecast(
         forecast_text: Generated forecast text content
         audio_data: Base64-encoded audio WAV data
         forecast_at: when was the forecast made. ISO 8601 timestamp (e.g., '2025-12-26T15:00:00Z')
-        ttl_minutes: Time-to-live in minutes (default: 30)
+        ttl_minutes: Time-to-live in minutes (default: from FORECAST_TTL_MINUTES env var or 30)
         encoding: Text encoding (auto-detect if None)
         language: ISO 639-1 language code (e.g., 'en', 'es', 'ja')
         locale: Full locale (e.g., 'en-US', 'es-MX', 'ja-JP')
@@ -43,6 +48,10 @@ def upload_forecast(
     Returns:
         Dictionary with upload status and metadata
     """
+    # Use environment variable default if not specified
+    if ttl_minutes is None:
+        ttl_minutes = DEFAULT_TTL_MINUTES
+
     # Auto-detect optimal encoding if not specified
     if encoding is None:
         encoding = detect_optimal_encoding(forecast_text)
